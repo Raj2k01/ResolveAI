@@ -189,4 +189,33 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.FORBIDDEN)
                 .body(response);
     }
+
+
+    @ExceptionHandler(
+            RateLimitExceededException.class
+    )
+    public ResponseEntity<ApiErrorResponse>
+    handleRateLimitExceeded(
+            RateLimitExceededException exception,
+            HttpServletRequest request
+    ) {
+        ApiErrorResponse response =
+                new ApiErrorResponse(
+                        LocalDateTime.now(),
+                        HttpStatus.TOO_MANY_REQUESTS
+                                .value(),
+                        HttpStatus.TOO_MANY_REQUESTS
+                                .getReasonPhrase(),
+                        exception.getMessage(),
+                        request.getRequestURI(),
+                        Map.of()
+                );
+
+        return ResponseEntity
+                .status(
+                        HttpStatus.TOO_MANY_REQUESTS
+                )
+                .header("Retry-After", "60")
+                .body(response);
+    }
 }

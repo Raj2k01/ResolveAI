@@ -1,4 +1,8 @@
 package com.resolveai.incident.dto.classification;
 
-public class ClassificationRequest {
+public record ClassificationRequest(
+        Long incidentId,
+        String title,
+        String description
+) {
 }

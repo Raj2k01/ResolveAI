@@ -17,14 +17,30 @@ spring:
         format_sql: true
     show-sql: false
 
+  ai-rate-limit:
+    requests-per-minute: 5
+
   flyway:
-    enabled: true
+    enabled: false
     locations: classpath:db/migration
     validate-on-migrate: true
 
   jackson:
     serialization:
       write-dates-as-timestamps: false
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 2s
+      timeout: 2s
+
+  cache:
+    type: redis
+    redis:
+      time-to-live: 10m
+      cache-null-values: false
 
 server:
   port: ${SERVER_PORT:8080}
@@ -33,7 +49,16 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include:
+          - health
+          - info
+          - metrics
+          - caches
+          - circuitbreakers
+          - circuitbreakerevents
+          - retries
+          - retryevents
+
   endpoint:
     health:
       show-details: always
@@ -53,9 +78,42 @@ application:
   security:
     jwt:
       issuer: resolve-ai-incident-service
-
-      # Replace in real environments through JWT_SECRET
       secret: ${JWT_SECRET:c29tZS12ZXJ5LXN0cm9uZy1yZXNvbHZlLWFpLWp3dC1zZWNyZXQta2V5LTIwMjY=}
-
       access-token-expiration-seconds: 900
       refresh-token-expiration-days: 7
+
+  ml-service:
+    base-url: ${ML_SERVICE_URL:http://localhost:8000}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      mlService:
+        register-health-indicator: true
+        sliding-window-type: count_based
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        automatic-transition-from-open-to-half-open-enabled: true
+
+  retry:
+    instances:
+      mlService:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+          - java.io.IOException
+        ignore-exceptions:
+          - org.springframework.web.client.HttpClientErrorException
+
+  bulkhead:
+    instances:
+      mlService:
+        max-concurrent-calls: 10
+        max-wait-duration: 0

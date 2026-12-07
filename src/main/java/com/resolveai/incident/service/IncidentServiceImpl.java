@@ -20,6 +20,9 @@ import com.resolveai.incident.entity.AppUser;
 import com.resolveai.incident.enums.Role;
 import com.resolveai.incident.security.CurrentUserService;
 import org.springframework.security.access.AccessDeniedException;
+import com.resolveai.incident.util.CacheNames;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -79,8 +82,17 @@ public class IncidentServiceImpl implements IncidentService{
 
         return incidentMapper.toResponse(savedIncident);
     }
+
+
+
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(
+            cacheNames = CacheNames.INCIDENT_BY_ID,
+            key = "@currentUserService.getCurrentUserId()" +
+                    " + ':' + #incidentId",
+            unless = "#result == null"
+    )
     public IncidentResponse getIncidentById(
             Long incidentId
     ) {
@@ -90,6 +102,8 @@ public class IncidentServiceImpl implements IncidentService{
 
         return incidentMapper.toResponse(incident);
     }
+
+
 
     @Override
     @Transactional(readOnly = true)
@@ -123,28 +137,42 @@ public class IncidentServiceImpl implements IncidentService{
         );
     }
 
+
     @Override
-    public IncidentResponse updateIncident(Long incidentId, UpdateIncidentRequest request) {
+    @CacheEvict(cacheNames = CacheNames.INCIDENT_BY_ID, allEntries = true)
+    public IncidentResponse updateIncident( Long incidentId, UpdateIncidentRequest request
+    ) {
         Incident incident = findIncident(incidentId);
 
         incident.setTitle(request.title().trim());
-        incident.setDescription(request.description().trim());
+        incident.setDescription(
+                request.description().trim()
+        );
         incident.setCategory(request.category());
         incident.setPriority(request.priority());
 
-        if (request.assignedTeam() != null) {
-            incident.setAssignedTeam(request.assignedTeam().trim());
+        if (request.assignedTeam() != null &&
+                !request.assignedTeam().isBlank()) {
+
+            incident.setAssignedTeam(
+                    request.assignedTeam().trim()
+            );
         } else {
             incident.setAssignedTeam(null);
         }
 
-        Incident updatedIncident = incidentRepository.save(incident);
+        Incident updated = incidentRepository.save(incident);
 
-        return incidentMapper.toResponse(updatedIncident);
+        return incidentMapper.toResponse(updated);
     }
 
+
+
+
     @Override
+    @CacheEvict(cacheNames = CacheNames.INCIDENT_BY_ID, allEntries = true)
     public IncidentResponse updateStatus(Long incidentId, UpdateIncidentStatusRequest request) {
+
         Incident incident = findIncident(incidentId);
 
         validateStatusUpdate(request);
@@ -159,7 +187,9 @@ public class IncidentServiceImpl implements IncidentService{
             );
 
             if (incident.getResolvedAt() == null) {
-                incident.setResolvedAt(LocalDateTime.now());
+                incident.setResolvedAt(
+                        LocalDateTime.now()
+                );
             }
         } else {
             incident.setResolvedAt(null);
@@ -171,16 +201,17 @@ public class IncidentServiceImpl implements IncidentService{
             }
         }
 
-        Incident updatedIncident = incidentRepository.save(incident);
+        Incident updated = incidentRepository.save(incident);
 
-        return incidentMapper.toResponse(updatedIncident);
+        return incidentMapper.toResponse(updated);
     }
 
-    @Override
-    public void deleteIncident(Long incidentId) {
-        Incident incident=findIncident(incidentId);
-        incidentRepository.delete(incident);
 
+    @Override
+    @CacheEvict(cacheNames = CacheNames.INCIDENT_BY_ID, allEntries = true)
+    public void deleteIncident(Long incidentId) {
+        Incident incident = findIncident(incidentId);
+        incidentRepository.delete(incident);
     }
 
     private Incident findIncident(Long incidentId) {
