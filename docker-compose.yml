@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: resolveai-postgres
+    environment:
+      POSTGRES_DB: resolveai
+      POSTGRES_USER: resolveai_user
+      POSTGRES_PASSWORD: resolveai_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - resolveai_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U resolveai_user -d resolveai
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: resolveai-redis
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    ports:
+      - "6379:6379"
+    volumes:
+      - resolveai_redis_data:/data
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  resolveai_postgres_data:
+  resolveai_redis_data:
