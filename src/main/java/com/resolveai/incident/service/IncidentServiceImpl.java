@@ -23,6 +23,9 @@ import org.springframework.security.access.AccessDeniedException;
 import com.resolveai.incident.util.CacheNames;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import com.resolveai.incident.event.IncidentCreatedEvent;
+import com.resolveai.incident.enums.EventType;
+import com.resolveai.incident.util.KafkaTopics;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -37,19 +40,18 @@ public class IncidentServiceImpl implements IncidentService{
     private final IncidentMapper incidentMapper;
     private final IncidentRepository incidentRepository;
     private final CurrentUserService currentUserService;
+    private final OutboxService outboxService;
 
     public IncidentServiceImpl(
             IncidentRepository incidentRepository,
             IncidentMapper incidentMapper,
-            CurrentUserService currentUserService
+            CurrentUserService currentUserService, OutboxService outboxService
     ) {
         this.incidentRepository = incidentRepository;
         this.incidentMapper = incidentMapper;
         this.currentUserService = currentUserService;
+        this.outboxService = outboxService;
     }
-
-
-
 
 
 
@@ -62,17 +64,26 @@ public class IncidentServiceImpl implements IncidentService{
 
         Incident incident = new Incident();
 
-        incident.setIncidentNumber(generateIncidentNumber());
+        incident.setIncidentNumber(
+                generateIncidentNumber()
+        );
+
         incident.setTitle(request.title().trim());
+
         incident.setDescription(
                 request.description().trim()
         );
+
         incident.setPriority(request.priority());
-
         incident.setReporter(currentUser);
-        incident.setReporterEmail(currentUser.getEmail());
+        incident.setReporterEmail(
+                currentUser.getEmail()
+        );
 
-        incident.setCategory(IncidentCategory.UNKNOWN);
+        incident.setCategory(
+                IncidentCategory.UNKNOWN
+        );
+
         incident.setStatus(
                 IncidentStatus.CLASSIFICATION_PENDING
         );
@@ -80,7 +91,29 @@ public class IncidentServiceImpl implements IncidentService{
         Incident savedIncident =
                 incidentRepository.save(incident);
 
-        return incidentMapper.toResponse(savedIncident);
+        IncidentCreatedEvent event =
+                new IncidentCreatedEvent(
+                        savedIncident.getId(),
+                        savedIncident.getIncidentNumber(),
+                        savedIncident.getTitle(),
+                        savedIncident.getDescription(),
+                        savedIncident.getPriority().name(),
+                        currentUser.getId(),
+                        currentUser.getEmail()
+                );
+
+        outboxService.createEvent(
+                EventType.INCIDENT_CREATED.name(),
+                KafkaTopics.INCIDENT_CREATED,
+                "INCIDENT",
+                savedIncident.getId().toString(),
+                UUID.randomUUID().toString(),
+                event
+        );
+
+        return incidentMapper.toResponse(
+                savedIncident
+        );
     }
 
 

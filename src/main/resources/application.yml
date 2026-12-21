@@ -3,9 +3,9 @@ spring:
     name: incident-service
 
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/resolveai}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:root}
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/resolveai}
+    username: ${DB_USERNAME:resolveai_user}
+    password: ${DB_PASSWORD:resolveai_password}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -16,9 +16,6 @@ spring:
       hibernate:
         format_sql: true
     show-sql: false
-
-  ai-rate-limit:
-    requests-per-minute: 5
 
   flyway:
     enabled: false
@@ -42,6 +39,28 @@ spring:
       time-to-live: 10m
       cache-null-values: false
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+    consumer:
+      group-id: resolveai-incident-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+
+    listener:
+      ack-mode: record
+      concurrency: 3
+
 server:
   port: ${SERVER_PORT:8080}
 
@@ -63,6 +82,10 @@ management:
     health:
       show-details: always
 
+  health:
+    kafka:
+      enabled: true
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
@@ -75,15 +98,23 @@ logging:
     com.resolveai.incident: DEBUG
 
 application:
+  ai-rate-limit:
+    requests-per-minute: 5
+
   security:
     jwt:
       issuer: resolve-ai-incident-service
-      secret: ${JWT_SECRET:c29tZS12ZXJ5LXN0cm9uZy1yZXNvbHZlLWFpLWp3dC1zZWNyZXQta2V5LTIwMjY=}
+      secret: ${JWT_SECRET}
       access-token-expiration-seconds: 900
       refresh-token-expiration-days: 7
 
   ml-service:
     base-url: ${ML_SERVICE_URL:http://localhost:8000}
+
+  outbox:
+    fixed-delay-ms: 2000
+    batch-size: 50
+    maximum-retries: 10
 
 resilience4j:
   circuitbreaker:

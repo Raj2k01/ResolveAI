@@ -1,4 +1,8 @@
 package com.resolveai.incident.repository;
 
-public interface DeadLetterEventRepository {
+import com.resolveai.incident.entity.DeadLetterEvent;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface DeadLetterEventRepository
+        extends JpaRepository<DeadLetterEvent, Long> {
 }
